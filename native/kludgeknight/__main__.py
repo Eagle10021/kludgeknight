@@ -22,6 +22,7 @@ def parser():
     play.add_argument("--stop", action="store_true", help="stop the video that is playing")
     play.add_argument("--fps", type=int, default=video.FPS, help=f"1-{video.MAX_FPS}, default {video.FPS}")
     play.add_argument("--fit", choices=video.FITS, default="stretch")
+    play.add_argument("--brightness", type=int, choices=range(1, 6), default=5, help="1-5; low is sharper on camera")
     play.add_argument("--grey", action="store_true", help="in-between levels, not only on and off")
     play.add_argument("--invert", action="store_true")
     play.add_argument("--mute", action="store_true")
@@ -56,7 +57,7 @@ def run(args):
             store.save(target.keyboard.pid, video_accepted=True)
         show = (lambda levels: print(" ".join(f"{i}:{v}" for i, v in levels.items()), flush=True)) if args.frames else None
         sent, skipped = video.play(target, args.path, args.fps, args.fit, not args.grey, args.invert, not args.mute,
-                                   args.loop, show)
+                                   args.loop, show, args.brightness)
         print(f"{sent} frames, {skipped} left out", file=sys.stderr)
 
 

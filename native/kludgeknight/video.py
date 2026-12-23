@@ -96,7 +96,8 @@ def _mean(frame, rows):
     return sum(sum(frame[row]) for row in rows) // sum(row.stop - row.start for row in rows)
 
 
-def play(device, path, fps=FPS, fit="stretch", contrast=True, invert=False, sound=True, loop=False, show=None):
+def play(device, path, fps=FPS, fit="stretch", contrast=True, invert=False, sound=True, loop=False, show=None,
+         brightness=5):
     """
     Plays until the end or until stop(). With contrast, every key is fully on or off, which suits silhouettes.
     show gets each frame as {key index: level}. A device of None only shows. Returns (frames sent, frames skipped).
@@ -125,7 +126,7 @@ def play(device, path, fps=FPS, fit="stretch", contrast=True, invert=False, soun
     try:
         if real:
             on = {**(store.load(keyboard.pid)["lighting"] or store.LIGHTING), "mode": keyboard.custom_mode.index,
-                  "brightness": 5, "sleep": 5}
+                  "brightness": brightness, "sleep": 5}
             connection.send(actions.packets(on))
         while True:
             before = counts["sent"]

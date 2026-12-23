@@ -23,6 +23,8 @@ It asks for your password once, for a udev rule that lets the logged-in user rea
 - **USB cable only.** The settings can't be reached over Bluetooth.
 - **The keyboard can't be asked what it has.** The app shows what it last sent itself. The first key change replaces the whole keymap, including keys changed with other software; the app asks before that.
 - **Videos may wear the keyboard.** It isn't known whether these keyboards save every frame in flash memory, which lasts for a limited number of writes. A song's length is a few thousand frames. The app asks before the first one, and leaves out frames that don't change anything.
+- **If the lights stop reacting:** this happened once on an RK68 after about 600 frames in one evening. Switching its USB port off and on again fixed it; unplugging the cable should do the same.
+- **Filming the keys:** use `--brightness 1` and a fixed camera exposure of about 1/50 s. Much shorter exposures miss whole rows.
 - **Tested on one keyboard**, an RK68 (`258a:008b`): lighting and videos. Changing keys is checked against the web app's bytes, but not yet on a keyboard. Colours per key on RGB models are untested.
 
 ## Longarm
