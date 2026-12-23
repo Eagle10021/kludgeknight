@@ -10,6 +10,12 @@ Keys, lighting and videos on Royal Kludge keyboards, as a normal Linux app: no b
 - **Command line:** `kludgeknight list`, `kludgeknight light --effect 3 --brightness 2`, `kludgeknight glow rain --speed 2`, `kludgeknight glow message --text "boo"`, `kludgeknight video clip.mp4`.
 - **Phone:** the lighting, custom effects, and videos in `~/Videos/Keyboard`, from [Longarm](https://github.com/Eagle10021/Longarm).
 
+![A message being spelled on the keys](docs/message.webp)
+
+| Keys | Custom effects |
+| --- | --- |
+| ![Choosing what a key sends](docs/keys.webp) | ![The Aurora effect](docs/custom.webp) |
+
 ## Install
 
 Needs Linux, Python 3.10 or newer, PyQt6 with QtQuick, and `ffmpeg` for videos. On Arch: `sudo pacman -S python-pyqt6 qt6-declarative ffmpeg`.
