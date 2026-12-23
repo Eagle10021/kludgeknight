@@ -2,7 +2,7 @@
 import argparse
 import sys
 
-from . import __version__, actions, config, device, store, video
+from . import __version__, actions, config, device, effects, live, store, video
 from .device import KeyboardError
 
 
@@ -23,13 +23,18 @@ def parser():
     play.add_argument("--fps", type=int, default=video.FPS, help=f"1-{video.MAX_FPS}, default {video.FPS}")
     play.add_argument("--fit", choices=video.FITS, default="stretch")
     play.add_argument("--brightness", type=int, choices=range(1, 6), default=5, help="1-5; low is sharper on camera")
-    play.add_argument("--grey", action="store_true", help="in-between levels, not only on and off")
+    play.add_argument("--contrast", action="store_true", help="keys only on or off")
     play.add_argument("--invert", action="store_true")
     play.add_argument("--mute", action="store_true")
     play.add_argument("--loop", action="store_true")
-    play.add_argument("--accept-wear", action="store_true", help="play although it may wear out the keyboard's memory")
+    play.add_argument("--accept-wear", action="store_true", help="RGB keyboards: play although it may wear out their memory")
     play.add_argument("--preview", metavar="PID", help="don't use the keyboard; with --frames, for the window")
     play.add_argument("--frames", action="store_true", help="print every frame's levels")
+    glow = sub.add_parser("glow", help="show a custom effect until stopped")
+    glow.add_argument("name", nargs="?", choices=effects.EFFECTS, help="leave out for the last one")
+    glow.add_argument("--speed", type=int, help="1-5")
+    glow.add_argument("--brightness", type=int, help="0-5")
+    glow.add_argument("--stop", action="store_true")
     remote = sub.add_parser("remote", help="state as JSON, for Longarm")
     remote.add_argument("change", nargs="?")
     return p
@@ -43,10 +48,16 @@ def run(args):
                 print(f"  {mode.index:2} {mode.name}")
     elif args.command == "light":
         changes = {k: v for k in ("mode", "brightness", "speed", "color", "sleep") if (v := getattr(args, k)) is not None}
-        video.stop()
+        live.stop()
         actions.set_lighting(device.first(), **changes)
     elif args.stop:
-        video.stop()
+        live.stop()
+    elif args.command == "glow":
+        found = device.first()
+        changes = {k: v for k in ("name", "speed", "brightness") if (v := getattr(args, k)) is not None}
+        if changes:
+            effects.save(found.keyboard, **changes)
+        effects.run(found)
     else:
         if not args.path:
             raise KeyboardError("Which video?")
@@ -56,7 +67,7 @@ def run(args):
         if args.accept_wear and not args.preview:
             store.save(target.keyboard.pid, video_accepted=True)
         show = (lambda levels: print(" ".join(f"{i}:{v}" for i, v in levels.items()), flush=True)) if args.frames else None
-        sent, skipped = video.play(target, args.path, args.fps, args.fit, not args.grey, args.invert, not args.mute,
+        sent, skipped = video.play(target, args.path, args.fps, args.fit, args.contrast, args.invert, not args.mute,
                                    args.loop, show, args.brightness)
         print(f"{sent} frames, {skipped} left out", file=sys.stderr)
 

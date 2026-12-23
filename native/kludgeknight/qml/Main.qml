@@ -73,13 +73,14 @@ ApplicationWindow {
                 Text {
                     text: !kk.connected ? "Not plugged in. It needs the USB cable; Bluetooth can't change settings."
                         : !kk.allowed ? "Plugged in, but this user may not change it yet: run install.sh"
-                        : kk.playing ? "Playing " + kk.playing : "Plugged in"
+                        : kk.playing ? "Playing " + kk.playing
+                        : kk.glow ? "Plugged in · " + kk.customEffects.find(e => e.id === kk.glow)?.name : "Plugged in"
                     color: window.look.soft
                     font.pixelSize: 14
                 }
             }
             Repeater {
-                model: kk.canPlay ? ["Keys", "Lighting", "Video"] : ["Keys", "Lighting"]
+                model: ["Keys", "Lighting", ...(kk.canGlow ? ["Custom"] : []), ...(kk.canPlay ? ["Video"] : [])]
                 Pill {
                     required property string modelData
                     text: modelData
@@ -98,6 +99,7 @@ ApplicationWindow {
             moving: window.lively
             onPicked: (index, x, y) => {
                 if (index >= 0 && window.page === "Keys") window.selected = window.selected === index ? -1 : index
+                if (index >= 0 && window.page === "Custom" && kk.glow === "paint") kk.paint(index)
                 if (!window.look.calm) burst.at(board.mapToItem(burst, x, y).x, board.mapToItem(burst, x, y).y)
             }
         }
@@ -120,7 +122,7 @@ ApplicationWindow {
                 NumberAnimation { target: slide; property: "y"; from: 28; to: 0; duration: 380; easing.type: Easing.OutBack }
                 NumberAnimation { target: pages; property: "opacity"; from: 0; to: 1; duration: 220 }
             }
-            currentIndex: ["Keys", "Lighting", "Video"].indexOf(window.page)
+            currentIndex: ["Keys", "Lighting", "Custom", "Video"].indexOf(window.page)
 
             // Keys
             ColumnLayout {
@@ -192,7 +194,7 @@ ApplicationWindow {
                         Pill {
                             required property var modelData
                             text: modelData.name
-                            chosen: kk.lighting.known && kk.lighting.mode === modelData.id
+                            chosen: !kk.glow && kk.lighting.known && kk.lighting.mode === modelData.id
                             onClicked: kk.light({mode: modelData.id})
                         }
                     }
@@ -222,6 +224,57 @@ ApplicationWindow {
                     visible: window.effect?.color ?? false
                     text: "Colour #" + kk.lighting.color
                     onClicked: colors.open()
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            // Custom
+            ColumnLayout {
+                spacing: 14
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: kk.customEffects
+                        Pill {
+                            required property var modelData
+                            text: modelData.name
+                            chosen: kk.glow === modelData.id
+                            onClicked: chosen ? kk.stopGlow() : kk.setGlow({name: modelData.id})
+                        }
+                    }
+                }
+                Level {
+                    label: "Brightness"
+                    from: 0
+                    Layout.fillWidth: true
+                    value: kk.glowSettings.brightness
+                    onPicked: value => kk.setGlow({brightness: value})
+                }
+                Level {
+                    label: "Speed"
+                    Layout.fillWidth: true
+                    visible: kk.glow !== "paint"
+                    value: kk.glowSettings.speed
+                    onPicked: value => kk.setGlow({speed: value})
+                }
+                RowLayout {
+                    visible: kk.glow === "paint"
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Click the keys above: dim, half, full, off."
+                        color: window.look.text
+                        font.pixelSize: 15
+                    }
+                    Pill { text: "Clear"; onClicked: kk.clearPaint() }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: kk.glow ? "Keeps going when this window is closed. Click the effect again to go back to the keyboard's own lighting."
+                        : "Drawn by the computer, so these need the USB cable. Nothing is saved to the keyboard."
+                    color: window.look.soft
+                    font.pixelSize: 13
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -269,7 +322,7 @@ ApplicationWindow {
                     }
                     Item { width: 16; height: 1 }
                     Repeater {
-                        model: [...(kk.rgb ? [["grey", "In-between levels"]] : []), ["invert", "Invert"], ["mute", "No sound"], ["loop", "Repeat"]]
+                        model: [["contrast", "Only on or off"], ["invert", "Invert"], ["mute", "No sound"], ["loop", "Repeat"]]
                         Pill {
                             required property var modelData
                             text: modelData[1]

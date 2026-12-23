@@ -1,22 +1,19 @@
 """Plays a video on the keys: every key shows how bright the picture is behind it. ffmpeg reads the video."""
-import os
 import pathlib
 import shutil
-import signal
 import subprocess
 import time
 
-from . import actions, protocol, store
+from . import live, store
 from .device import KeyboardError
 
-FPS = 15            # a frame takes about 34 ms to send, so 25 is the limit
-MAX_FPS = 25
+FPS = 25
+MAX_FPS = 60        # a live frame takes about 13 ms to send; on RGB keyboards it is 34 ms, and late ones are left out
 WIDTH = 160         # the video is scaled to this before the keys are measured
 FITS = ("stretch", "fill", "fit")
-WEAR = ("The keyboard may save every frame in its flash memory, which wears out after many thousands of writes. "
-        "Whether it does isn't known. A song's length is a few thousand frames.")
+WEAR = ("Colour keyboards probably save every frame in their flash memory, which wears out after many thousands of "
+        "writes: a single-colour RK68 does so with this kind of message. A song's length is a few thousand frames.")
 TYPES = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".gif", ".m4v"}
-STATE = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"kludgeknight-{os.getuid()}.playing"
 
 
 def folder():
@@ -34,28 +31,12 @@ def library():
 
 
 def playing():
-    """(process id, path) of the running player, or None."""
-    try:
-        pid, path = STATE.read_text().split("\n", 1)
-        command = pathlib.Path(f"/proc/{int(pid)}/cmdline").read_bytes()
-    except (OSError, ValueError):
-        return None
-    return (int(pid), path) if b"kludgeknight" in command else None
+    """(process id, path) of the running video, or None."""
+    now = live.running()
+    return now if now and not now[1].startswith("glow:") else None
 
 
-def stop(wait_s=2):
-    """Ends the running player, which puts the lighting back."""
-    current = playing()
-    if not current:
-        return False
-    try:
-        os.kill(current[0], signal.SIGTERM)
-        until = time.monotonic() + wait_s
-        while playing() and time.monotonic() < until:
-            time.sleep(0.05)
-    except ProcessLookupError:
-        pass
-    return True
+stop = live.stop
 
 
 class Sampler:
@@ -96,68 +77,42 @@ def _mean(frame, rows):
     return sum(sum(frame[row]) for row in rows) // sum(row.stop - row.start for row in rows)
 
 
-def play(device, path, fps=FPS, fit="stretch", contrast=True, invert=False, sound=True, loop=False, show=None,
+def allowed(keyboard):
+    """Single-colour keyboards take frames without saving them. For others the user has to accept WEAR first."""
+    return live.supported(keyboard) or keyboard.custom_mode is not None and store.load(keyboard.pid)["video_accepted"]
+
+
+def play(device, path, fps=FPS, fit="stretch", contrast=False, invert=False, sound=True, loop=False, show=None,
          brightness=5):
     """
     Plays until the end or until stop(). With contrast, every key is fully on or off, which suits silhouettes.
-    show gets each frame as {key index: level}. A device of None only shows. Returns (frames sent, frames skipped).
+    show gets each frame as {key index: level}. A keyboard in place of a device only shows. Returns (frames sent,
+    frames skipped).
     """
     path = pathlib.Path(path)
     if not path.is_file():
         raise KeyboardError(f"There is no video at {path}")
-    keyboard = device.keyboard if hasattr(device, "keyboard") else device
     real = hasattr(device, "open")
-    if real and keyboard.custom_mode is None:
+    keyboard = device.keyboard if real else device
+    if real and not live.supported(keyboard) and keyboard.custom_mode is None:
         raise KeyboardError(f"{keyboard.name} can't light its keys one by one")
-    if real and not store.load(keyboard.pid)["video_accepted"]:
+    if real and not allowed(keyboard):
         raise KeyboardError(f"{WEAR} To play anyway, add --accept-wear once.")
-    contrast = contrast or not keyboard.rgb  # single-colour keys are only on or off
-    stop()
-
-    def ended(*_):
-        raise KeyboardInterrupt
-
-    signal.signal(signal.SIGTERM, ended)
-    if real:
-        STATE.write_text(f"{os.getpid()}\n{path}")
     counts = {"sent": 0, "skipped": 0}
-    stopped = False
-    connection = device.open() if real else None
-    try:
-        if real:
-            on = {**(store.load(keyboard.pid)["lighting"] or store.LIGHTING), "mode": keyboard.custom_mode.index,
-                  "brightness": brightness, "sleep": 5}
-            connection.send(actions.packets(on))
+    with live.Session(device if real else None, str(path), brightness) as session:
         while True:
             before = counts["sent"]
-            _play_once(connection, keyboard, path, fps, fit, contrast, invert, sound, show, counts)
+            _play_once(session, keyboard, path, fps, fit, contrast, invert, sound, show, counts)
             if not loop or counts["sent"] == before:
                 break
-    except KeyboardInterrupt:
-        stopped = True
-    finally:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        if real:
-            try:
-                connection.send(actions.packets(store.load(keyboard.pid)["lighting"] or store.LIGHTING))
-            finally:
-                os.close(connection.fd)
-                STATE.unlink(missing_ok=True)
-    if not counts["sent"] and not stopped:
+    if not counts["sent"] and not session.stopped:
         raise KeyboardError(f"{path.name} couldn't be read as a video")
     return counts["sent"], counts["skipped"]
 
 
-def _frame(keyboard, levels):
-    if keyboard.rgb:
-        return protocol.colors({i: (v, v, v) for i, v in levels.items()})
-    return protocol.levels(levels)
-
-
-def _play_once(connection, keyboard, path, fps, fit, contrast, invert, sound, show, counts):
+def _play_once(session, keyboard, path, fps, fit, contrast, invert, sound, show, counts):
     sampler = Sampler(keyboard, path, fps, fit)
     speaker = None
-    last = None
     try:
         for number, levels in enumerate(sampler):
             if number == 0:
@@ -177,12 +132,8 @@ def _play_once(connection, keyboard, path, fps, fit, contrast, invert, sound, sh
             if contrast:
                 levels = {i: 255 if v > 127 else 0 for i, v in levels.items()}
             counts["sent"] += 1
-            if levels != last:
-                if connection:
-                    connection.send(_frame(keyboard, levels))
-                if show:
-                    show(levels)
-                last = levels
+            if session.show(levels) and show:
+                show(levels)
     finally:
         sampler.close()
         if speaker:

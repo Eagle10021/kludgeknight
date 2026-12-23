@@ -1,11 +1,12 @@
 """The command behind Longarm's keyboard card: prints the state as JSON, after making the change given as JSON."""
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import time
 
-from . import actions, device, store, video
+from . import actions, device, effects, live, store, video
 from .device import KeyboardError
 
 START_S = 5
@@ -19,15 +20,33 @@ def state():
     lighting = store.load(keyboard.pid)["lighting"]
     known = lighting or store.LIGHTING
     now = video.playing()
+    glow, own = effects.current(), store.load(keyboard.pid)["glow"]
+    custom = [{"id": effects.IDS[name], "name": title, "speed": name != effects.PAINT, "brightness": True, "color": False}
+              for name, (title, _) in effects.EFFECTS.items()] if live.supported(keyboard) else []
     return {
         "connected": True, "name": keyboard.name, "writable": devices[0].writable,
         "effects": [{"id": m.index, "name": m.name, "speed": m.speed, "brightness": m.brightness, "color": m.color}
-                    for m in keyboard.modes],
-        "effect": lighting["mode"] if lighting else None,
-        "speed": known["speed"], "brightness": known["brightness"], "color": known["color"], "sleep": known["sleep"],
-        "videos": [p.name for p in video.library()] if keyboard.custom_mode and store.load(keyboard.pid)["video_accepted"] else [],
+                    for m in keyboard.modes] + custom,
+        "effect": effects.IDS[glow] if glow in effects.IDS else lighting["mode"] if lighting else None,
+        "speed": (own if glow else known)["speed"], "brightness": (own if glow else known)["brightness"], "color": known["color"], "sleep": known["sleep"],
+        "videos": [p.name for p in video.library()] if video.allowed(keyboard) else [],
         "playing": os.path.basename(now[1]) if now else None,
     }
+
+
+def start_effect():
+    """Shows the saved custom effect in a process of its own, unless one is running, which then follows the settings."""
+    if effects.current() is not None:
+        return
+    live.stop()
+    player = subprocess.Popen([sys.executable, "-m", "kludgeknight", "glow"], start_new_session=True,
+                              cwd=pathlib.Path(__file__).resolve().parent.parent, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until = time.monotonic() + START_S
+    while not effects.current():
+        if player.poll() is not None or time.monotonic() > until:
+            raise KeyboardError("The effect couldn't be started")
+        time.sleep(0.05)
 
 
 def change(body):
@@ -40,7 +59,7 @@ def change(body):
         if not match:
             raise KeyboardError("That video is no longer there")
         device.first()
-        video.stop()
+        live.stop()
         player = subprocess.Popen([sys.executable, "-m", "kludgeknight", "video", str(match)], start_new_session=True,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         until = time.monotonic() + START_S
@@ -53,8 +72,15 @@ def change(body):
     changes = {names[k]: v for k, v in body.items() if k in names}
     if not changes:
         raise KeyboardError("Nothing to change")
-    video.stop()
-    actions.set_lighting(device.first(), **changes)
+    found = device.first()
+    custom = next((name for name, number in effects.IDS.items() if number == changes.get("mode")), None)
+    if custom or effects.current() and "mode" not in changes and not {"color", "sleep"} & set(changes):
+        changes.pop("mode", None)
+        effects.save(found.keyboard, **({"name": custom} if custom else {}), **changes)
+        start_effect()
+        return
+    live.stop()
+    actions.set_lighting(found, **changes)
 
 
 def main(text):

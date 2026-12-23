@@ -3,6 +3,8 @@ REPORT = 0x0A
 SIZE = 65           # report number included
 KEY_PACKETS = 9
 COLOR_PACKETS = 7
+LIVE_PACKETS = 3
+LIVE_MAX = 250      # the keyboard's own effects use 50 per brightness step
 COLOR_START = b"\x03\x7e\x01"
 
 
@@ -40,13 +42,25 @@ def keymap(keys, mappings):
 
 def levels(per_key):
     """
-    For single-colour keyboards: {key index: level}, one byte per key. Seen on an RK68 (258a:008b), where every level
-    above 0 is fully on. Three bytes per key, as on RGB keyboards, light the wrong keys there.
+    A lasting pattern for single-colour keyboards: {key index: level}, one byte per key. Not for animations: an RK68
+    (258a:008b) writes each one to its flash memory. There, every level above 0 is fully on. Three bytes per key, as on RGB keyboards, light the wrong keys there.
     """
     data = bytearray(_capacity(COLOR_PACKETS, COLOR_START))
     for index, level in per_key.items():
         data[index] = level
     return _split(bytes(data), COLOR_PACKETS, COLOR_START)
+
+
+def live(per_key):
+    """
+    One frame for single-colour keyboards: {key index: level up to LIVE_MAX}. Each key gets its own brightness, and
+    nothing is saved: the RK68's firmware (258a:008b) keeps these in memory only. After about 2 s without a frame it
+    goes back to its own lighting. levels() and colors() are written to its flash memory every time.
+    """
+    data = bytearray(_capacity(LIVE_PACKETS, b"\0"))
+    for index, level in per_key.items():
+        data[index] = min(LIVE_MAX, level)
+    return _split(bytes(data), LIVE_PACKETS, b"\0")
 
 
 def colors(per_key):

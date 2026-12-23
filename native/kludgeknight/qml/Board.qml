@@ -53,7 +53,7 @@ Rectangle {
     border.color: Qt.alpha(look.accent, 0.35)
 
     Timer {
-        running: board.moving && board.animated && kk.playing === ""
+        running: board.moving && board.animated && !kk.playing && !kk.glow
         interval: 33
         repeat: true
         onTriggered: board.now += interval / 1000
@@ -77,7 +77,7 @@ Rectangle {
             readonly property bool chosen: board.page === "Keys" && board.selected === modelData.index
             property real flash: 0
             property real arrive: board.look.calm ? 1 : 0
-            readonly property real lit: Math.max(flash, kk.playing
+            readonly property real lit: Math.max(flash, kk.playing || kk.glow
                 ? (kk.levels[modelData.index] ?? 0) : board.shine(modelData) * kk.lighting.brightness / 5 * (board.page === "Keys" ? 0.45 : 1))
             function touch() { fade.restart(); if (!board.look.calm) board.picked(-1, x + width / 2, y + height / 2) }
 
@@ -155,7 +155,7 @@ Rectangle {
                 id: mouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: board.page === "Keys" ? Qt.PointingHandCursor : Qt.ArrowCursor
+                cursorShape: board.page === "Keys" || board.page === "Custom" && kk.glow === "paint" ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: {
                     fade.restart()
                     board.picked(key.modelData.index, key.x + width / 2, key.y + height / 2)

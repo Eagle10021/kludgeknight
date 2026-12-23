@@ -8,12 +8,13 @@ from PyQt6.QtGui import QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
 from PyQt6.QtQuickControls2 import QQuickStyle
 
-from . import actions, config, device, look, store, video
+from . import actions, config, device, effects, live, look, remote, store, video
 from .device import KeyboardError
 
 HERE = pathlib.Path(__file__).resolve().parent
 DEMO_PID = 0x8B  # shown while no keyboard is plugged in
 SCAN_MS = 2000
+PREVIEW_MS = 50
 SHORT = {"Delete": "Del", "Page Up": "PgUp", "Page Down": "PgDn", "Down": "↓", "Up": "↑", "Left": "←", "Right": "→",
          "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Left Win": "Win",
          "Right Win": "Win", "Left Shift": "Shift", "Right Shift": "Shift", "Insert": "Ins", "Print Screen": "PrtSc",
@@ -30,6 +31,7 @@ class Backend(QObject):
     changed = pyqtSignal()
     keyboardChanged = pyqtSignal()
     levelsChanged = pyqtSignal()
+    glowChanged = pyqtSignal()
     message = pyqtSignal(str)
     lookChanged = pyqtSignal()
     pressed = pyqtSignal(int)  # a key was pressed on any keyboard while the window has the focus
@@ -43,6 +45,10 @@ class Backend(QObject):
         self._player = None
         self._playing = ""
         self._waiting = {}
+        self._glow = ""
+        self._drawer = None
+        self._draw_timer = QTimer(self, interval=PREVIEW_MS)  # draws the running custom effect on the window's keys
+        self._draw_timer.timeout.connect(self._draw)
         self._later = QTimer(self, singleShot=True, interval=90)  # a slider sends its newest value, not every one
         self._later.timeout.connect(self._send_lighting)
         self._watcher = QFileSystemWatcher(self)
@@ -81,6 +87,8 @@ class Backend(QObject):
         self.lookChanged.emit()
 
     def _scan(self):
+        if self._device:
+            self._set_glow(effects.current() or "")
         found = device.find()
         new = found[0] if found else None
         old = self._device
@@ -90,6 +98,7 @@ class Backend(QObject):
         if new:
             self._keyboard = new.keyboard
             self._saved = store.load(new.keyboard.pid)
+        self._set_glow(effects.current() or "" if new else "")
         self.keyboardChanged.emit()
         self.changed.emit()
 
@@ -142,7 +151,7 @@ class Backend(QObject):
 
     @pyqtProperty(bool, notify=keyboardChanged)
     def canPlay(self):
-        return self._keyboard.custom_mode is not None
+        return live.supported(self._keyboard) or self._keyboard.custom_mode is not None
 
     @pyqtProperty(bool, notify=keyboardChanged)
     def rgb(self):
@@ -150,7 +159,7 @@ class Backend(QObject):
 
     @pyqtProperty(bool, notify=changed)
     def videoAccepted(self):
-        return self._saved["video_accepted"]
+        return video.allowed(self._keyboard)
 
     @pyqtProperty(str, constant=True)
     def wear(self):
@@ -216,8 +225,82 @@ class Backend(QObject):
     def _send_lighting(self):
         changes, self._waiting = self._waiting, {}
         self.stop()
-        video.stop()
+        live.stop()
+        self._set_glow("")
         self._try(lambda d: actions.set_lighting(d, **changes))
+
+    @pyqtProperty(bool, notify=keyboardChanged)
+    def canGlow(self):
+        return live.supported(self._keyboard)
+
+    @pyqtProperty("QVariantList", constant=True)
+    def customEffects(self):
+        return [{"id": name, "name": title} for name, (title, _) in effects.EFFECTS.items()]
+
+    @pyqtProperty(str, notify=glowChanged)
+    def glow(self):
+        """The custom effect that is running, or empty."""
+        return self._glow
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def glowSettings(self):
+        return {k: self._saved["glow"][k] for k in ("name", "speed", "brightness")}
+
+    @pyqtSlot("QVariantMap")
+    def setGlow(self, changes):
+        """Name, speed or brightness of the custom effect. A name starts it: on the window only without a keyboard."""
+        changes = {k: int(v) if isinstance(v, float) else v for k, v in changes.items()}
+        self.stop()
+        try:
+            effects.save(self._keyboard, **changes)
+            if self._device and "name" in changes:
+                remote.start_effect()
+        except KeyboardError as e:
+            self.message.emit(str(e))
+            return
+        self._reload()
+        if "name" in changes:
+            self._set_glow(changes["name"])
+
+    @pyqtSlot(int)
+    def paint(self, index):
+        """The next of four levels for a key: off, dim, half, full."""
+        paint = dict(self._saved["glow"]["paint"])
+        paint[index] = {0: 85, 85: 170, 170: 255}.get(paint.get(index, 0), 0)
+        effects.save(self._keyboard, paint=paint)
+        self._reload()
+
+    @pyqtSlot()
+    def clearPaint(self):
+        effects.save(self._keyboard, paint={})
+        self._reload()
+
+    @pyqtSlot()
+    def stopGlow(self):
+        if effects.current() is not None:
+            live.stop()
+        self._set_glow("")
+
+    def _set_glow(self, name):
+        if name == self._glow:
+            return
+        self._glow = name
+        if name:
+            self._drawer = effects.Drawer(self._keyboard)
+            self._draw_timer.start()
+        else:
+            self._draw_timer.stop()
+            self._levels = {}
+            self.levelsChanged.emit()
+        self.glowChanged.emit()
+
+    def _draw(self):
+        if look.load()["calm"] and self._glow != effects.PAINT:
+            return
+        own = self._saved["glow"]
+        self._levels = {str(i): v / 255 * own["brightness"] / 5
+                        for i, v in self._drawer.draw(self._glow, own["speed"], own["paint"]).items()}
+        self.levelsChanged.emit()
 
     @pyqtSlot(str, bool, "QVariantMap")
     def play(self, url, on_keyboard, options):
@@ -226,8 +309,9 @@ class Backend(QObject):
             self.message.emit("Plug the keyboard in with its USB cable first")
             return
         self.stop()
+        self._set_glow("")
         args = ["-m", "kludgeknight", "video", path, "--frames", "--fit", options.get("fit", "stretch")]
-        args += [flag for flag in ("grey", "invert", "mute", "loop") if options.get(flag) for flag in ("--" + flag,)]
+        args += [flag for flag in ("contrast", "invert", "mute", "loop") if options.get(flag) for flag in ("--" + flag,)]
         if not on_keyboard:
             args += ["--preview", f"{self._keyboard.pid:x}"]
         player = QProcess(self)

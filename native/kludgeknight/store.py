@@ -6,6 +6,7 @@ import tempfile
 
 FILE = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "kludgeknight/keyboards.json"
 LIGHTING = {"mode": 1, "speed": 3, "brightness": 5, "color": "ffffff", "random": False, "sleep": 2}
+GLOW = {"name": "aurora", "speed": 3, "brightness": 5, "paint": {}}  # the custom effect
 
 
 def _read():
@@ -18,12 +19,14 @@ def _read():
 
 def load(pid):
     """{"mappings": {key index: firmware code}, "lighting": dict or None when never set here, "keys_sent": bool,
-    "video_accepted": bool}"""
+    "video_accepted": bool, "glow": dict}"""
     saved = _read().get(f"{pid:04x}", {})
     lighting = saved.get("lighting")
+    glow = {**GLOW, **saved.get("glow", {})}
+    glow["paint"] = {int(k): v for k, v in glow["paint"].items()}
     return {"mappings": {int(k): v for k, v in saved.get("mappings", {}).items()},
             "lighting": {**LIGHTING, **lighting} if lighting else None, "keys_sent": bool(saved.get("keys_sent")),
-            "video_accepted": bool(saved.get("video_accepted"))}
+            "video_accepted": bool(saved.get("video_accepted")), "glow": glow}
 
 
 def save(pid, **changes):

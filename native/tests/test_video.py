@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from kludgeknight import config, protocol, video  # noqa: E402
+from kludgeknight import config, effects, protocol, video  # noqa: E402
 
 
 class Video(unittest.TestCase):
@@ -22,6 +22,24 @@ class Video(unittest.TestCase):
         self.assertTrue({"Esc", "A", "Left Ctrl"} <= lit)
         self.assertFalse({"Backspace", "Enter", "Right"} & lit)
         self.assertEqual(len(frames), 1)  # the same picture isn't sent twice
+
+    def test_live_frame(self):
+        packets = protocol.live({0: 7, 60: 8, 61: 9, 123: 10, 125: 255})
+        self.assertEqual([(p[:3].hex(), len(p)) for p in packets], [("0a0301", 65), ("0a0302", 65), ("0a0303", 65)])
+        self.assertEqual((packets[0][3], packets[0][4], packets[0][64]), (0, 7, 8))
+        self.assertEqual((packets[1][3], packets[2][3], packets[2][5]), (9, 10, protocol.LIVE_MAX))
+
+    def test_effects_stay_in_range(self):
+        keyboard = config.load(0x8B)
+        for name in effects.EFFECTS:
+            drawer, seen = effects.Drawer(keyboard), set()
+            for _ in range(150):
+                drawer.at -= 0.1
+                levels = drawer.draw(name, 3, {1: 85})
+                self.assertEqual(set(levels), {k.index for k in keyboard.keys})
+                seen |= set(levels.values())
+            self.assertTrue(0 <= min(seen) and max(seen) <= 255)
+            self.assertTrue(name == effects.PAINT or max(seen) > 150 and len(seen) > 40, name)
 
     def test_single_colour_uses_one_byte_per_key(self):
         packets = protocol.levels({1: 255, 86: 255})
