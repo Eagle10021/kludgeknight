@@ -1,0 +1,80 @@
+"""Kludge Knight on the command line. Without a command it opens the window."""
+import argparse
+import sys
+
+from . import __version__, actions, config, device, store, video
+from .device import KeyboardError
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="kludgeknight", description=__doc__)
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="command")
+    sub.add_parser("list", help="keyboards plugged in, and their lighting effects")
+    light = sub.add_parser("light", help="change the lighting")
+    light.add_argument("--effect", type=int, dest="mode", help="number from the list")
+    light.add_argument("--brightness", type=int, help="0-5")
+    light.add_argument("--speed", type=int, help="1-5")
+    light.add_argument("--color", help="such as ff8800, on RGB keyboards")
+    light.add_argument("--sleep", type=int, help="1-5: 5, 10, 20, 30 minutes, never")
+    play = sub.add_parser("video", help="play a video on the keys")
+    play.add_argument("path", nargs="?", help="leave out with --stop")
+    play.add_argument("--stop", action="store_true", help="stop the video that is playing")
+    play.add_argument("--fps", type=int, default=video.FPS, help=f"1-{video.MAX_FPS}, default {video.FPS}")
+    play.add_argument("--fit", choices=video.FITS, default="stretch")
+    play.add_argument("--grey", action="store_true", help="in-between levels, not only on and off")
+    play.add_argument("--invert", action="store_true")
+    play.add_argument("--mute", action="store_true")
+    play.add_argument("--loop", action="store_true")
+    play.add_argument("--accept-wear", action="store_true", help="play although it may wear out the keyboard's memory")
+    play.add_argument("--preview", metavar="PID", help="don't use the keyboard; with --frames, for the window")
+    play.add_argument("--frames", action="store_true", help="print every frame's levels")
+    remote = sub.add_parser("remote", help="state as JSON, for Longarm")
+    remote.add_argument("change", nargs="?")
+    return p
+
+
+def run(args):
+    if args.command == "list":
+        for found in device.find():
+            print(f"{found.keyboard.name} ({found.node}{'' if found.writable else ', no permission: run install.sh'})")
+            for mode in found.keyboard.modes:
+                print(f"  {mode.index:2} {mode.name}")
+    elif args.command == "light":
+        changes = {k: v for k in ("mode", "brightness", "speed", "color", "sleep") if (v := getattr(args, k)) is not None}
+        video.stop()
+        actions.set_lighting(device.first(), **changes)
+    elif args.stop:
+        video.stop()
+    else:
+        if not args.path:
+            raise KeyboardError("Which video?")
+        if not 1 <= args.fps <= video.MAX_FPS:
+            raise KeyboardError(f"--fps goes from 1 to {video.MAX_FPS}")
+        target = config.load(int(args.preview, 16)) if args.preview else device.first()
+        if args.accept_wear and not args.preview:
+            store.save(target.keyboard.pid, video_accepted=True)
+        show = (lambda levels: print(" ".join(f"{i}:{v}" for i, v in levels.items()), flush=True)) if args.frames else None
+        sent, skipped = video.play(target, args.path, args.fps, args.fit, not args.grey, args.invert, not args.mute,
+                                   args.loop, show)
+        print(f"{sent} frames, {skipped} left out", file=sys.stderr)
+
+
+def main():
+    args = parser().parse_args()
+    if args.command == "remote":
+        from . import remote
+        return remote.main(args.change)
+    if args.command is None:
+        from . import gui
+        return gui.main()
+    try:
+        run(args)
+    except KeyboardError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

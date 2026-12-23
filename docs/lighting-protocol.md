@@ -165,6 +165,12 @@ Each key gets 3 consecutive bytes at position (key.bIndex * 3):
 - Buffer 1: data starts at byte 6 (59 bytes of color data)
 - Buffers 2-7: data starts at byte 3 (62 bytes of color data)
 
+**Single-colour keyboards (seen on an RK68, `258a:008b`, checked with a camera):**
+- The same 7 packets, with mode 2 (Customize) selected first, but **one byte per key** at position `key.bIndex`, not three.
+- Any value above 0 turns the key fully on. There are no levels in between.
+- A frame takes about 34 ms with a 2 ms pause after each packet. Without a pause, the keyboard stops answering for a moment.
+- Packets 1 and 3 take 5 to 6 ms, the others about 2 ms. This may mean that frames are saved to flash; that isn't confirmed.
+
 ### Mode Bit Mapping
 
 The `mode_bit` value sent in buffer[5] corresponds to the lighting mode index. From Rangoli's `modemodel.cpp`, we can see different modes for RGB vs non-RGB:

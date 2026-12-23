@@ -1,0 +1,2 @@
+# Lets the logged-in user change Royal Kludge keyboards. Only the settings interface, not the one that carries normal typing.
+SUBSYSTEM=="hidraw", KERNELS=="0003:258A:*", DEVPATH=="*:1.1/*", TAG+="uaccess"
