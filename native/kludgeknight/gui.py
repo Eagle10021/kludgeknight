@@ -3,17 +3,27 @@ import pathlib
 import signal
 import sys
 
-from PyQt6.QtCore import (QFileSystemWatcher, QObject, QProcess, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot)
+from PyQt6.QtCore import (QEvent, QFileSystemWatcher, QObject, QProcess, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot)
 from PyQt6.QtGui import QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
 from PyQt6.QtQuickControls2 import QQuickStyle
 
-from . import actions, config, device, store, video
+from . import actions, config, device, look, store, video
 from .device import KeyboardError
 
 HERE = pathlib.Path(__file__).resolve().parent
 DEMO_PID = 0x8B  # shown while no keyboard is plugged in
 SCAN_MS = 2000
+SHORT = {"Delete": "Del", "Page Up": "PgUp", "Page Down": "PgDn", "Down": "↓", "Up": "↑", "Left": "←", "Right": "→",
+         "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Left Win": "Win",
+         "Right Win": "Win", "Left Shift": "Shift", "Right Shift": "Shift", "Insert": "Ins", "Print Screen": "PrtSc",
+         "Scroll Lock": "ScrLk", "Num Lock": "NumLk", "Volume Up": "Vol +", "Volume Down": "Vol −"}
+# Linux key numbers in keyboard order, with the Windows key codes that the keyboard files use
+ROWS = ((1, "1B 31 32 33 34 35 36 37 38 39 30 BD BB 08 09 51 57 45 52 54 59 55 49 4F 50 DB DD 0D A2 41 53 44 46 47 48 4A 4B "
+            "4C BA DE C0 A0 DC 5A 58 43 56 42 4E 4D BC BE BF A1 6A A4 20 14 70 71 72 73 74 75 76 77 78 79 90 91 67 68 69 "
+            "6D 64 65 66 6B 61 62 63 60 6E"), (86, "E2 7A 7B"), (96, "FD A3 6F 2C A5"),
+        (102, "24 26 21 25 27 23 28 22 2D 2E"), (125, "5B 5C 5D"))
+VK_OF_KEY = {first + i: int(vk, 16) for first, row in ROWS for i, vk in enumerate(row.split())}
 
 
 class Backend(QObject):
@@ -21,6 +31,8 @@ class Backend(QObject):
     keyboardChanged = pyqtSignal()
     levelsChanged = pyqtSignal()
     message = pyqtSignal(str)
+    lookChanged = pyqtSignal()
+    pressed = pyqtSignal(int)  # a key was pressed on any keyboard while the window has the focus
 
     def __init__(self):
         super().__init__()
@@ -41,6 +53,32 @@ class Backend(QObject):
         self._scan_timer.timeout.connect(self._scan)
         self._scan_timer.start()
         self._scan()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.KeyPress and not event.isAutoRepeat():
+            vk = VK_OF_KEY.get(event.nativeScanCode() - 8)  # Wayland and X11 count from 8
+            for key in self._keyboard.keys:
+                if key.vk == vk:
+                    self.pressed.emit(key.index)
+        return False
+
+    @pyqtProperty("QVariantMap", notify=lookChanged)
+    def look(self):
+        return look.load()
+
+    @pyqtProperty("QVariantList", constant=True)
+    def themes(self):
+        return [{"id": name, "title": t["title"], "accent": t["accent"], "cap": t["cap"]} for name, t in look.THEMES.items()]
+
+    @pyqtSlot(str)
+    def pickTheme(self, name):
+        look.change(theme=name)
+        self.lookChanged.emit()
+
+    @pyqtSlot(bool)
+    def setCalm(self, calm):
+        look.change(calm=calm)
+        self.lookChanged.emit()
 
     def _scan(self):
         found = device.find()
@@ -89,7 +127,8 @@ class Backend(QObject):
     def keys(self):
         left, top, _, _ = self._keyboard.bounds
         return [{"index": k.index, "x": k.rect[0] - left, "y": k.rect[1] - top, "w": k.rect[2] - k.rect[0],
-                 "h": k.rect[3] - k.rect[1], "label": k.label} for k in self._keyboard.keys]
+                 "h": k.rect[3] - k.rect[1], "label": SHORT.get(k.label, k.label), "name": k.label}
+                for k in self._keyboard.keys]
 
     @pyqtProperty("QVariantMap", notify=keyboardChanged)
     def size(self):
@@ -125,7 +164,7 @@ class Backend(QObject):
     @pyqtProperty("QVariantMap", notify=changed)
     def mappings(self):
         """{key index: label} of the changed keys."""
-        return {str(i): config.label(fw) for i, fw in self._saved["mappings"].items()}
+        return {str(i): SHORT.get(config.label(fw), config.label(fw)) for i, fw in self._saved["mappings"].items()}
 
     @pyqtProperty(bool, notify=changed)
     def keysSent(self):
@@ -142,7 +181,7 @@ class Backend(QObject):
         for code in config.KEYCODES:
             if code["fw"] not in seen and "nknown" not in code["label"] and "?" not in code["label"].replace("/ ?", ""):
                 seen.add(code["fw"])
-                groups.setdefault(code["category"], []).append({"fw": code["fw"], "label": code["label"]})
+                groups.setdefault(code["category"], []).append({"fw": code["fw"], "label": code["label"], "short": SHORT.get(code["label"], code["label"])})
         return [{"category": name, "codes": codes} for name, codes in groups.items()]
 
     @pyqtProperty("QVariantMap", notify=levelsChanged)
@@ -238,5 +277,6 @@ def main():
     engine.load(QUrl.fromLocalFile(str(HERE / "qml/Main.qml")))
     if not engine.rootObjects():
         return 1
+    engine.rootObjects()[0].installEventFilter(backend)
     app.aboutToQuit.connect(backend.stop)
     return app.exec()

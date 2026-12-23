@@ -6,12 +6,15 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: window
     visible: true
-    width: 980
-    height: 720
+    width: 1240
+    height: 760
     minimumWidth: 720
     minimumHeight: 560
     title: "Kludge Knight"
-    color: "#1d1217"
+    color: look.background
+
+    readonly property var look: kk.look
+    readonly property bool lively: active && visibility !== Window.Minimized && !look.calm
 
     property string page: "Keys"
     property int selected: -1
@@ -32,21 +35,46 @@ ApplicationWindow {
         function onMessage(text) { toast.show(text) }
     }
 
+    Backdrop {
+        anchors.fill: parent
+        look: window.look
+        moving: window.lively
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 24
+        anchors.rightMargin: window.look.art && window.width > 1100 ? 300 : 24  // leaves the picture's subject in view
         spacing: 18
 
         RowLayout {
             spacing: 8
             Column {
                 Layout.fillWidth: true
-                Text { text: kk.name; color: "#fff4f7"; font.pixelSize: 24; font.weight: Font.DemiBold }
+                Row {
+                    spacing: 10
+                    Text { text: kk.name; color: window.look.text; font.pixelSize: 24; font.weight: Font.Bold }
+                    Repeater {
+                        model: 3
+                        Spark {
+                            id: gem
+                            required property int index
+                            width: 18 - index * 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            tint: window.look.sparks[index % window.look.sparks.length]
+                            RotationAnimation on rotation {
+                                running: !window.look.calm
+                                paused: running && !window.lively
+                                from: 0; to: 360; loops: Animation.Infinite; duration: 6000 + gem.index * 2500
+                            }
+                        }
+                    }
+                }
                 Text {
                     text: !kk.connected ? "Not plugged in. It needs the USB cable; Bluetooth can't change settings."
                         : !kk.allowed ? "Plugged in, but this user may not change it yet: run install.sh"
                         : kk.playing ? "Playing " + kk.playing : "Plugged in"
-                    color: "#cfb3bd"
+                    color: window.look.soft
                     font.pixelSize: 14
                 }
             }
@@ -61,56 +89,37 @@ ApplicationWindow {
             }
         }
 
-        // The keyboard
-        Rectangle {
+        Board {
             id: board
             Layout.fillWidth: true
-            readonly property real unit: (width - 36) / kk.size.w
-            implicitHeight: kk.size.h * unit + 36
-            radius: 22
-            color: "#2a1a21"
-            Repeater {
-                model: kk.keys
-                Rectangle {
-                    id: key
-                    required property var modelData
-                    readonly property string changed: kk.mappings[modelData.index] ?? ""
-                    readonly property real lit: kk.playing ? (kk.levels[modelData.index] ?? 0) : kk.lighting.brightness / 5
-                    readonly property bool chosen: window.page === "Keys" && window.selected === modelData.index
-                    x: 18 + modelData.x * board.unit + 2
-                    y: 18 + modelData.y * board.unit + 2
-                    width: modelData.w * board.unit - 1
-                    height: modelData.h * board.unit - 1
-                    radius: chosen ? 14 : 8
-                    color: chosen ? "#ffb7cd" : Qt.tint("#38232d", Qt.rgba(0.86, 0.95, 1, window.page === "Keys" ? 0.05 : 0.05 + 0.85 * lit))
-                    border.width: changed ? 2 : 0
-                    border.color: "#ffb7cd"
-                    Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-                    Text {
-                        anchors.fill: parent
-                        anchors.margins: 3
-                        text: key.changed || key.modelData.label
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideRight
-                        maximumLineCount: 2
-                        font.pixelSize: Math.min(14, Math.max(9, parent.height * 0.28))
-                        color: key.chosen || (window.page !== "Keys" && key.lit > 0.45) ? "#3a1524" : "#f3dfe5"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: window.page === "Keys"
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: window.selected = key.chosen ? -1 : key.modelData.index
-                    }
-                }
+            look: window.look
+            page: window.page
+            selected: window.selected
+            moving: window.lively
+            onPicked: (index, x, y) => {
+                if (index >= 0 && window.page === "Keys") window.selected = window.selected === index ? -1 : index
+                if (!window.look.calm) burst.at(board.mapToItem(burst, x, y).x, board.mapToItem(burst, x, y).y)
             }
         }
 
-        StackLayout {
+        Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            radius: 24
+            color: window.look.panel
+            border.width: 1
+            border.color: Qt.alpha(window.look.accent, 0.25)
+        StackLayout {
+            id: pages
+            anchors.fill: parent
+            anchors.margins: 16
+            transform: Translate { id: slide }
+            onCurrentIndexChanged: if (!window.look.calm) enter.restart()
+            ParallelAnimation {
+                id: enter
+                NumberAnimation { target: slide; property: "y"; from: 28; to: 0; duration: 380; easing.type: Easing.OutBack }
+                NumberAnimation { target: pages; property: "opacity"; from: 0; to: 1; duration: 220 }
+            }
             currentIndex: ["Keys", "Lighting", "Video"].indexOf(window.page)
 
             // Keys
@@ -119,8 +128,8 @@ ApplicationWindow {
                 RowLayout {
                     Text {
                         Layout.fillWidth: true
-                        text: window.selectedKey ? window.selectedKey.label + " sends…" : "Click a key to change what it sends"
-                        color: "#fff4f7"
+                        text: window.selectedKey ? window.selectedKey.name + " sends…" : "Click a key to change what it sends"
+                        color: window.look.text
                         font.pixelSize: 18
                     }
                     Pill {
@@ -150,7 +159,7 @@ ApplicationWindow {
                                 required property var modelData
                                 width: parent.width
                                 spacing: 6
-                                Text { text: group.modelData.category; color: "#cfb3bd"; font.pixelSize: 13 }
+                                Text { text: group.modelData.category; color: window.look.soft; font.pixelSize: 13 }
                                 Flow {
                                     width: parent.width
                                     spacing: 6
@@ -160,7 +169,7 @@ ApplicationWindow {
                                             required property var modelData
                                             text: modelData.label
                                             chosen: window.selectedKey !== undefined
-                                                && (kk.mappings[window.selected] ?? window.selectedKey.label) === modelData.label
+                                                && (kk.mappings[window.selected] ? kk.mappings[window.selected] === modelData.short : window.selectedKey.name === modelData.label)
                                             onClicked: window.changeKeys(() => kk.mapKey(window.selected, modelData.fw))
                                         }
                                     }
@@ -226,7 +235,7 @@ ApplicationWindow {
                     Text {
                         Layout.fillWidth: true
                         text: window.video ? decodeURIComponent(window.video.split("/").pop()) : "Silhouettes such as Bad Apple look best"
-                        color: "#cfb3bd"
+                        color: window.look.soft
                         elide: Text.ElideMiddle
                         font.pixelSize: 14
                     }
@@ -271,12 +280,47 @@ ApplicationWindow {
                 }
                 Text {
                     text: "Videos in Videos/Keyboard also show up in Longarm. Changes to the options apply to the next start."
-                    color: "#cfb3bd"
+                    color: window.look.soft
                     font.pixelSize: 13
                 }
                 Item { Layout.fillHeight: true }
             }
         }
+        }
+    }
+
+    Row {   // themes, and a switch that stops all movement
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 24
+        spacing: 8
+        Repeater {
+            model: kk.themes
+            Rectangle {
+                id: dot
+                required property var modelData
+                readonly property bool chosen: window.look.theme === modelData.id
+                width: 34
+                height: 34
+                radius: chosen ? 11 : 17
+                color: modelData.cap
+                border.width: chosen ? 3 : 2
+                border.color: modelData.accent
+                Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                Spark { anchors.centerIn: parent; width: 16; tint: dot.modelData.accent }
+                HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: { kk.pickTheme(dot.modelData.id); if (!window.look.calm) burst.at(dot.parent.x + dot.x + 17, dot.parent.y + 17) } }
+                ToolTip.visible: over.hovered
+                ToolTip.text: modelData.title
+            }
+        }
+        Pill { text: window.look.calm ? "Sparkle" : "Calm"; onClicked: kk.setCalm(!window.look.calm) }
+    }
+
+    Burst {
+        id: burst
+        anchors.fill: parent
+        sparks: window.look.sparks
     }
 
     FileDialog {
@@ -317,11 +361,11 @@ ApplicationWindow {
         width: label.implicitWidth + 40
         height: 44
         radius: 22
-        color: "#ffd9e4"
+        color: window.look.accent
         opacity: 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 180 } }
-        Text { id: label; anchors.centerIn: parent; color: "#3a1524"; font.pixelSize: 14 }
+        Text { id: label; anchors.centerIn: parent; color: window.look.onAccent; font.pixelSize: 14 }
         Timer { id: hide; interval: 4000; onTriggered: toast.opacity = 0 }
     }
 }

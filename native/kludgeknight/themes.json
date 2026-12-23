@@ -1,0 +1,10 @@
+{
+ "rose": {"title": "Rose", "background": "#1d1217", "panel": "#b8301e26", "cap": "#3a2530", "capTop": "#503340",
+  "accent": "#ffb7cd", "onAccent": "#3a1524", "text": "#fff4f7", "soft": "#d9bcc7", "glow": "#ffe3ec", "sparks": ["#ffb7cd", "#ffffff", "#ffd9a0"]},
+ "ember": {"title": "Ember", "background": "#160a13", "panel": "#c0260f20", "cap": "#3b1730", "capTop": "#5a2244",
+  "accent": "#ff7fb5", "onAccent": "#35081f", "text": "#fff0f6", "soft": "#e3b3cb", "glow": "#ff8cc4", "sparks": ["#ff7fb5", "#ffd27a", "#8fc7ff"]},
+ "tide": {"title": "Tide", "background": "#070d1e", "panel": "#b80d1a36", "cap": "#16274a", "capTop": "#23407a",
+  "accent": "#8fd3ff", "onAccent": "#06203c", "text": "#f1f8ff", "soft": "#a9c3e2", "glow": "#7cc9ff", "sparks": ["#8fd3ff", "#ffffff", "#b7a6ff"]},
+ "gold": {"title": "Gold", "background": "#14100a", "panel": "#b82a2114", "cap": "#352a18", "capTop": "#4f3f22",
+  "accent": "#f4cf7c", "onAccent": "#33240a", "text": "#fffaf0", "soft": "#d8c7a3", "glow": "#ffe2a0", "sparks": ["#f4cf7c", "#ffffff", "#ffb48f"]}
+}

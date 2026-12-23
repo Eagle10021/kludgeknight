@@ -12,15 +12,15 @@ Dialog {
     modal: true
     padding: 24
     header: null
-    background: Rectangle { radius: 24; color: "#38232d" }
+    background: Rectangle { radius: 24; color: kk.look.cap; border.color: Qt.alpha(kk.look.accent, 0.5) }
     contentItem: ColumnLayout {
         spacing: 14
-        Text { text: ask.title; color: "#fff4f7"; font.pixelSize: 18 }
+        Text { text: ask.title; color: kk.look.text; font.pixelSize: 18 }
         Text {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: ask.text
-            color: "#cfb3bd"
+            color: kk.look.soft
             font.pixelSize: 14
         }
         RowLayout {
