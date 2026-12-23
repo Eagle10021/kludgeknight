@@ -25,7 +25,7 @@ It asks for your password once, for a udev rule that lets the logged-in user rea
 - **USB cable only.** The settings can't be reached over Bluetooth.
 - **The keyboard can't be asked what it has.** The app shows what it last sent itself. The first key change replaces the whole keymap, including keys changed with other software; the app asks before that.
 - **Animations don't wear a single-colour keyboard.** Videos and custom effects use a live message that the RK68's firmware keeps in memory only, with a brightness of its own for every key. The message for lasting patterns is different: the same firmware writes each one to flash memory. RGB models still get videos that way, because live frames are untested there, so the app asks first.
-- **If the lights stop reacting:** this happened on an RK68 after about 600 frames of the lasting kind, and once more later. Switching its USB port off and on again fixed it; unplugging the cable should do the same.
+- **If the lights stay dark:** press a key. After the time under *Lights off*, the keyboard sleeps until a key is pressed, and no light message from the computer wakes it. Choose *Never* to control the lights from a phone (on an RK68 that still means about 18 hours without a key press). Custom effects and videos hold the timer off while they run.
 - **Filming the keys:** use `--brightness 1` and a fixed camera exposure of about 1/50 s. Much shorter exposures miss whole rows.
 - **Tested on one keyboard**, an RK68 (`258a:008b`): lighting, custom effects and videos. Changing keys is checked against the web app's bytes, but not yet on a keyboard. Colours per key on RGB models are untested.
 

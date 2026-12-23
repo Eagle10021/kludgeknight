@@ -63,11 +63,12 @@ class Session:
             self.connection = self.device.open()
             STATE.write_text(f"{os.getpid()}\n{self.what}")
             self.mirror = os.open(MIRROR, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            if not supported(self.device.keyboard):
-                keyboard = self.device.keyboard
-                on = {**(store.load(keyboard.pid)["lighting"] or store.LIGHTING), "mode": keyboard.custom_mode.index,
-                      "brightness": max(1, self.brightness), "sleep": 5}
-                self.connection.send(actions.packets(on))
+            keyboard = self.device.keyboard
+            # The keyboard's lights-off timer only counts key presses, and frames don't wake it, so it is off meanwhile
+            on = {**(store.load(keyboard.pid)["lighting"] or store.LIGHTING), "sleep": 5}
+            if not supported(keyboard):
+                on.update(mode=keyboard.custom_mode.index, brightness=max(1, self.brightness))
+            self.connection.send(actions.packets(on))
         return self
 
     def show(self, levels):
