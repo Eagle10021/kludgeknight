@@ -2,6 +2,7 @@
 import math
 import random
 import time
+import unicodedata
 
 from . import live, store
 from .device import KeyboardError
@@ -10,6 +11,11 @@ FPS = 30
 CHECK_S = 0.25      # how often the running effect looks for changed settings
 FIRST_ID = 100      # Longarm sees them after the keyboard's own effects
 PAINT = "paint"
+MESSAGE = "message"
+MESSAGE_MAX = 80
+LETTER_S = 0.9      # per letter of a message, at normal speed
+GLIDE = 0.45        # the part of that spent moving to the letter
+SHIFTED = dict(zip("!@#$%^&*()", "1234567890"))
 
 
 class Spots:
@@ -99,9 +105,49 @@ def tide(s, t):
     return out
 
 
+def spell(keyboard, text):
+    """The keys that spell a text, as indexes. Characters without a key are left out."""
+    keys = {}
+    for k in keyboard.keys:
+        parts = [" "] if k.label == "Space" else k.label.split()
+        if all(len(p) == 1 for p in parts):
+            keys.update(dict.fromkeys(parts, k.index))
+    plain = unicodedata.normalize("NFKD", text.replace("\u2019", "'")).upper()
+    found = (keys.get(SHIFTED.get(c, c)) for c in " ".join(plain.split()))
+    return [i for i in found if i is not None]
+
+
+def message(s, t):
+    """A light glides from letter to letter, like the pointer of a spirit board. Then a ripple, a pause, and again."""
+    at, part = divmod(t / LETTER_S % (len(s.word) + 4), 1)
+    at = int(at)
+    out = dict.fromkeys((i for i, _, _ in s.keys), 0.0)
+    where = {i: (x, y) for i, x, y in s.keys}
+    if at < len(s.word):
+        key = s.word[at]
+        x0, y0 = where[s.word[at - 1]] if at else (s.width / 2, 2.5)
+        x1, y1 = where[key]
+        way = min(1, part / GLIDE)
+        way = way * way * (3 - 2 * way)
+        for i, x, y in s.keys:
+            out[i] = 0.45 * (1 - way ** 4) * _hump(math.hypot(x - x0 - (x1 - x0) * way, y - y0 - (y1 - y0) * way), 0.8)
+        if at:
+            out[s.word[at - 1]] = max(out[s.word[at - 1]], math.exp(-part * 7))
+        if part >= GLIDE:
+            out[key] = 1.0
+    else:
+        since = at - len(s.word) + part
+        for i, x, y in s.keys:
+            ring = _hump(math.hypot(x - s.width / 2, (y - 2.5) * 1.4) - (since - 0.6) * 6, 1.1)
+            out[i] = 0.6 * ring if since > 0.3 else 0.0
+        out[s.word[-1]] = max(out[s.word[-1]], math.exp(-since * 7))
+    return out
+
+
 EFFECTS = {"aurora": ("Aurora", aurora), "tide": ("Tide", tide), "heartbeat": ("Heartbeat", heartbeat),
            "rain": ("Rain", rain), "fireflies": ("Fireflies", fireflies), "candle": ("Candlelight", candle),
-           "comet": ("Comet", comet), PAINT: ("Painted", None)}
+           "comet": ("Comet", comet), PAINT: ("Painted", None),
+           MESSAGE: ("Message", message)}
 IDS = {name: FIRST_ID + n for n, name in enumerate(EFFECTS)}
 
 
@@ -110,13 +156,16 @@ class Drawer:
 
     def __init__(self, keyboard):
         self.keyboard = keyboard
-        self.spots, self.name = None, None
+        self.spots, self.name, self.text = None, None, None
         self.t, self.at = 0.0, time.monotonic()
 
-    def draw(self, name, speed, paint):
+    def draw(self, name, speed, paint, text=""):
         """{key index: 0-255}"""
-        if name != self.name:
-            self.name, self.spots, self.t = name, Spots(self.keyboard), 0.0
+        if name != self.name or name == MESSAGE and text != self.text:
+            self.name, self.text, self.spots, self.t = name, text, Spots(self.keyboard), 0.0
+            self.spots.word = spell(self.keyboard, text)
+        if name == MESSAGE and not self.spots.word:
+            return {k.index: 0 for k in self.keyboard.keys}
         now = time.monotonic()
         self.t += min(0.2, now - self.at) * (0.25 + speed * 0.25)  # 3 is normal speed
         self.at = now
@@ -126,7 +175,7 @@ class Drawer:
 
 
 def save(keyboard, **changes):
-    """Any of name, speed (1-5), brightness (0-5), paint ({key index: 0-255}). A running effect follows."""
+    """Any of name, speed (1-5), brightness (0-5), paint ({key index: 0-255}), text. A running effect follows."""
     if not live.supported(keyboard):
         raise KeyboardError(f"{keyboard.name} can't show custom effects")
     new = {**store.load(keyboard.pid)["glow"], **changes}
@@ -135,6 +184,10 @@ def save(keyboard, **changes):
     for key, low in (("speed", 1), ("brightness", 0)):
         if isinstance(new[key], bool) or not isinstance(new[key], int) or not low <= new[key] <= 5:
             raise KeyboardError(f"{key.capitalize()} goes from {low} to 5")
+    if not isinstance(new["text"], str) or len(new["text"]) > MESSAGE_MAX:
+        raise KeyboardError(f"A message can have up to {MESSAGE_MAX} characters")
+    if "text" in changes and not spell(keyboard, new["text"]):
+        raise KeyboardError("There are no keys for that message")
     known = {k.index for k in keyboard.keys}
     new["paint"] = {str(i): max(0, min(255, int(v))) for i, v in new["paint"].items() if int(i) in known and v}
     store.save(keyboard.pid, glow=new)
@@ -168,5 +221,5 @@ def run(device):
                     if session.brightness != new["brightness"]:
                         session.brightness, session.last = new["brightness"], None
                     settings = new
-            session.show(drawer.draw(settings["name"], settings["speed"], settings["paint"]))
+            session.show(drawer.draw(settings["name"], settings["speed"], settings["paint"], settings["text"]))
             time.sleep(max(0.004, 1 / FPS - (time.monotonic() - started)))

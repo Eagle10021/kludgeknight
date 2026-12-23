@@ -6,7 +6,7 @@ import tempfile
 
 FILE = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "kludgeknight/keyboards.json"
 LIGHTING = {"mode": 1, "speed": 3, "brightness": 5, "color": "ffffff", "random": False, "sleep": 2}
-GLOW = {"name": "aurora", "speed": 3, "brightness": 5, "paint": {}}  # the custom effect
+GLOW = {"name": "aurora", "speed": 3, "brightness": 5, "paint": {}, "text": "hello"}  # the custom effect
 
 
 def _read():

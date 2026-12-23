@@ -30,7 +30,7 @@ def state():
     now = video.playing()
     glow, own = effects.current(), store.load(keyboard.pid)["glow"]
     custom = [{"id": effects.IDS[name], "name": title, "speed": name != effects.PAINT, "brightness": True, "color": False,
-               "custom": True, "paint": name == effects.PAINT}
+               "custom": True, "paint": name == effects.PAINT, "message": name == effects.MESSAGE}
               for name, (title, _) in effects.EFFECTS.items()] if live.supported(keyboard) else []
     return {
         "connected": True, "name": keyboard.name, "writable": devices[0].writable,
@@ -61,7 +61,7 @@ def start_effect():
 
 def change(body):
     """Any of effect, speed, brightness, color, sleep; or {"play": name in the library}; {"paint": key index};
-    or {"stop": true}."""
+    {"message": text}, which the keys then spell; or {"stop": true}."""
     if body.get("stop"):
         video.stop()
         return
@@ -70,6 +70,10 @@ def change(body):
         if body["paint"] not in [k.index for k in keyboard.keys]:
             raise KeyboardError("There is no such key")
         effects.paint_next(keyboard, body["paint"])
+        return
+    if "message" in body:
+        effects.save(device.first().keyboard, name=effects.MESSAGE, text=body["message"])
+        start_effect()
         return
     if "play" in body:
         match = next((p for p in video.library() if p.name == body["play"]), None)

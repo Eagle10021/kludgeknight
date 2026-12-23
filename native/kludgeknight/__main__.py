@@ -34,6 +34,7 @@ def parser():
     glow.add_argument("name", nargs="?", choices=effects.EFFECTS, help="leave out for the last one")
     glow.add_argument("--speed", type=int, help="1-5")
     glow.add_argument("--brightness", type=int, help="0-5")
+    glow.add_argument("--text", help=f"what the message effect spells, up to {effects.MESSAGE_MAX} characters")
     glow.add_argument("--stop", action="store_true")
     remote = sub.add_parser("remote", help="state as JSON, for Longarm")
     remote.add_argument("change", nargs="?")
@@ -54,7 +55,7 @@ def run(args):
         live.stop()
     elif args.command == "glow":
         found = device.first()
-        changes = {k: v for k in ("name", "speed", "brightness") if (v := getattr(args, k)) is not None}
+        changes = {k: v for k in ("name", "speed", "brightness", "text") if (v := getattr(args, k)) is not None}
         if changes:
             effects.save(found.keyboard, **changes)
         effects.run(found)

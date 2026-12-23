@@ -35,11 +35,27 @@ class Video(unittest.TestCase):
             drawer, seen = effects.Drawer(keyboard), set()
             for _ in range(150):
                 drawer.at -= 0.1
-                levels = drawer.draw(name, 3, {1: 85})
+                levels = drawer.draw(name, 3, {1: 85}, "Boo!")
                 self.assertEqual(set(levels), {k.index for k in keyboard.keys})
                 seen |= set(levels.values())
             self.assertTrue(0 <= min(seen) and max(seen) <= 255)
             self.assertTrue(name == effects.PAINT or max(seen) > 150 and len(seen) > 40, name)
+
+    def test_message(self):
+        keyboard = config.load(0x8B)
+        label = {k.index: k.label for k in keyboard.keys}
+        self.assertEqual([label[i] for i in effects.spell(keyboard, " H\u00e9  l!? \U0001f47b")],
+                         ["H", "E", "Space", "L", "1", "/ ?", "Space"])
+        drawer, read, lit = effects.Drawer(keyboard), [], None
+        drawer.draw("message", 3, {}, "hello you")
+        for _ in range(int(9 * effects.LETTER_S / 0.02) - 2):
+            drawer.at -= 0.02
+            full = [i for i, v in drawer.draw("message", 3, {}, "hello you").items() if v == 255]
+            if full and full != lit:
+                self.assertEqual(len(full), 1)
+                read.append(label[full[0]])
+            lit = full
+        self.assertEqual(read, ["H", "E", "L", "L", "O", "Space", "Y", "O", "U"])
 
     def test_single_colour_uses_one_byte_per_key(self):
         packets = protocol.levels({1: 255, 86: 255})

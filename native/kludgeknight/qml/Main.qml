@@ -268,6 +268,31 @@ ApplicationWindow {
                     }
                     Pill { text: "Clear"; onClicked: kk.clearPaint() }
                 }
+                RowLayout {
+                    visible: kk.glow === "message"
+                    spacing: 8
+                    TextField {
+                        id: message
+                        Layout.fillWidth: true
+                        maximumLength: 80
+                        placeholderText: "What should the keys spell?"
+                        color: window.look.text
+                        placeholderTextColor: window.look.soft
+                        font.pixelSize: 15
+                        leftPadding: 16
+                        rightPadding: 16
+                        topPadding: 9
+                        bottomPadding: 9
+                        background: Rectangle {
+                            radius: height / 2
+                            color: window.look.cap
+                            border.width: message.activeFocus ? 2 : 1
+                            border.color: Qt.alpha(window.look.accent, message.activeFocus ? 1 : 0.3)
+                        }
+                        onAccepted: if (text.trim()) kk.setGlow({name: "message", text: text})
+                    }
+                    Pill { text: "Spell it"; enabled: message.text.trim() !== ""; onClicked: message.accepted() }
+                }
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap

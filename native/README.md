@@ -4,10 +4,10 @@ Keys, lighting and videos on Royal Kludge keyboards, as a normal Linux app: no b
 
 - **Keys:** click a key on the drawn keyboard and choose what it sends.
 - **Lighting:** effects, brightness, speed, colour (RGB models) and the sleep timer.
-- **Custom:** effects drawn by the computer (Aurora, Tide, Heartbeat, Rain, Fireflies, Candlelight, Comet) and a pattern you paint key by key. Single-colour models only. They run while the computer does and stop at log-out.
+- **Custom:** effects drawn by the computer (Aurora, Tide, Heartbeat, Rain, Fireflies, Candlelight, Comet), a pattern you paint key by key, and a message that a light spells letter by letter, like a spirit board. Single-colour models only. They run while the computer does and stop at log-out.
 - **Video:** plays a video on the keys, with sound. Keys show shades of grey; silhouettes such as Bad Apple work best.
 - **Looks:** four themes with sparkles, and keys that light up on screen as you press them. **Calm** stops all movement. The drawn lighting effects only resemble the keyboard's own.
-- **Command line:** `kludgeknight list`, `kludgeknight light --effect 3 --brightness 2`, `kludgeknight glow rain --speed 2`, `kludgeknight video clip.mp4`.
+- **Command line:** `kludgeknight list`, `kludgeknight light --effect 3 --brightness 2`, `kludgeknight glow rain --speed 2`, `kludgeknight glow message --text "boo"`, `kludgeknight video clip.mp4`.
 - **Phone:** the lighting, custom effects, and videos in `~/Videos/Keyboard`, from [Longarm](https://github.com/Eagle10021/Longarm).
 
 ## Install

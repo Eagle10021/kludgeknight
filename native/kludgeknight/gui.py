@@ -245,7 +245,7 @@ class Backend(QObject):
 
     @pyqtSlot("QVariantMap")
     def setGlow(self, changes):
-        """Name, speed or brightness of the custom effect. A name starts it: on the window only without a keyboard."""
+        """Name, speed, brightness or text of the custom effect. A name starts it: on the window only without a keyboard."""
         changes = {k: int(v) if isinstance(v, float) else v for k, v in changes.items()}
         self.stop()
         try:
@@ -293,7 +293,7 @@ class Backend(QObject):
             return
         own = self._saved["glow"]
         self._levels = {str(i): v / 255 * own["brightness"] / 5
-                        for i, v in self._drawer.draw(self._glow, own["speed"], own["paint"]).items()}
+                        for i, v in self._drawer.draw(self._glow, own["speed"], own["paint"], own["text"]).items()}
         self.levelsChanged.emit()
 
     @pyqtSlot(str, bool, "QVariantMap")
