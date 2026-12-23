@@ -10,6 +10,18 @@ Remap any key on your Royal Kludge keyboard directly in your browser. No install
 
 > **Note**: I only have the RK F68 and S79 keyboards to test on. While the key mappings and lighting configurations are sourced from the official RK software and should work with other RK keyboards, functionality on other models has not been verified.
 
+## 🖥️ Linux desktop app
+
+This fork adds a **[native app for Linux](native/README.md)**: keys, lighting, videos on the keys, custom effects and messages spelled letter by letter, without a browser. Tested on an RK68.
+
+![A message being spelled on the keys](native/docs/message.webp)
+
+| Keys | Custom effects |
+| --- | --- |
+| ![Choosing what a key sends](native/docs/keys.webp) | ![The Aurora effect](native/docs/custom.webp) |
+
+The rest of this page is about the web app.
+
 ## ✨ Features
 
 - 🌐 **Runs in your browser** - No downloads or installation
