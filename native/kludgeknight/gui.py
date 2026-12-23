@@ -15,10 +15,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 DEMO_PID = 0x8B  # shown while no keyboard is plugged in
 SCAN_MS = 2000
 PREVIEW_MS = 50
-SHORT = {"Delete": "Del", "Page Up": "PgUp", "Page Down": "PgDn", "Down": "↓", "Up": "↑", "Left": "←", "Right": "→",
-         "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Left Win": "Win",
-         "Right Win": "Win", "Left Shift": "Shift", "Right Shift": "Shift", "Insert": "Ins", "Print Screen": "PrtSc",
-         "Scroll Lock": "ScrLk", "Num Lock": "NumLk", "Volume Up": "Vol +", "Volume Down": "Vol −"}
+SHORT = config.SHORT
 # Linux key numbers in keyboard order, with the Windows key codes that the keyboard files use
 ROWS = ((1, "1B 31 32 33 34 35 36 37 38 39 30 BD BB 08 09 51 57 45 52 54 59 55 49 4F 50 DB DD 0D A2 41 53 44 46 47 48 4A 4B "
             "4C BA DE C0 A0 DC 5A 58 43 56 42 4E 4D BC BE BF A1 6A A4 20 14 70 71 72 73 74 75 76 77 78 79 90 91 67 68 69 "
@@ -264,10 +261,7 @@ class Backend(QObject):
 
     @pyqtSlot(int)
     def paint(self, index):
-        """The next of four levels for a key: off, dim, half, full."""
-        paint = dict(self._saved["glow"]["paint"])
-        paint[index] = {0: 85, 85: 170, 170: 255}.get(paint.get(index, 0), 0)
-        effects.save(self._keyboard, paint=paint)
+        effects.paint_next(self._keyboard, index)
         self._reload()
 
     @pyqtSlot()

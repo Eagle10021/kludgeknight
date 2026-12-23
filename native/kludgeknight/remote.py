@@ -6,10 +6,18 @@ import subprocess
 import sys
 import time
 
-from . import actions, device, effects, live, store, video
+from . import actions, config, device, effects, live, store, video
 from .device import KeyboardError
 
 START_S = 5
+
+
+def layout(keyboard):
+    """The keys for a drawing, in the order of the live levels: [x, y, width, height, label, index]."""
+    left, top, right, bottom = keyboard.bounds
+    return {"width": right - left, "height": bottom - top, "keys": [
+        [k.rect[0] - left, k.rect[1] - top, k.rect[2] - k.rect[0], k.rect[3] - k.rect[1],
+         config.SHORT.get(k.label, k.label), k.index] for k in keyboard.keys]}
 
 
 def state():
@@ -21,7 +29,8 @@ def state():
     known = lighting or store.LIGHTING
     now = video.playing()
     glow, own = effects.current(), store.load(keyboard.pid)["glow"]
-    custom = [{"id": effects.IDS[name], "name": title, "speed": name != effects.PAINT, "brightness": True, "color": False}
+    custom = [{"id": effects.IDS[name], "name": title, "speed": name != effects.PAINT, "brightness": True, "color": False,
+               "custom": True, "paint": name == effects.PAINT}
               for name, (title, _) in effects.EFFECTS.items()] if live.supported(keyboard) else []
     return {
         "connected": True, "name": keyboard.name, "writable": devices[0].writable,
@@ -30,6 +39,7 @@ def state():
         "effect": effects.IDS[glow] if glow in effects.IDS else lighting["mode"] if lighting else None,
         "speed": (own if glow else known)["speed"], "brightness": (own if glow else known)["brightness"], "color": known["color"], "sleep": known["sleep"],
         "videos": [p.name for p in video.library()] if video.allowed(keyboard) else [],
+        "live": str(live.MIRROR), "layout": layout(keyboard),
         "playing": os.path.basename(now[1]) if now else None,
     }
 
@@ -50,9 +60,16 @@ def start_effect():
 
 
 def change(body):
-    """Any of effect, speed, brightness, color, sleep; or {"play": name in the library}; or {"stop": true}."""
+    """Any of effect, speed, brightness, color, sleep; or {"play": name in the library}; {"paint": key index};
+    or {"stop": true}."""
     if body.get("stop"):
         video.stop()
+        return
+    if "paint" in body:
+        keyboard = device.first().keyboard
+        if body["paint"] not in [k.index for k in keyboard.keys]:
+            raise KeyboardError("There is no such key")
+        effects.paint_next(keyboard, body["paint"])
         return
     if "play" in body:
         match = next((p for p in video.library() if p.name == body["play"]), None)

@@ -8,6 +8,7 @@ from . import actions, protocol, store
 from .device import KeyboardError
 
 STATE = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"kludgeknight-{os.getuid()}.playing"
+MIRROR = STATE.with_suffix(".levels")  # the newest frame for Longarm: two hexadecimal digits per key, in the keyboard's order
 RESEND_S = 0.5      # the keyboard goes back to its own lighting about 2 s after the last frame
 
 
@@ -49,6 +50,7 @@ class Session:
         self.connection = None
         self.last, self.sent_at = None, 0.0
         self.stopped = False
+        self.mirror = None
 
     def __enter__(self):
         def ended(*_):
@@ -60,6 +62,7 @@ class Session:
         if self.device:
             self.connection = self.device.open()
             STATE.write_text(f"{os.getpid()}\n{self.what}")
+            self.mirror = os.open(MIRROR, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             if not supported(self.device.keyboard):
                 keyboard = self.device.keyboard
                 on = {**(store.load(keyboard.pid)["lighting"] or store.LIGHTING), "mode": keyboard.custom_mode.index,
@@ -78,6 +81,8 @@ class Session:
                 packets = protocol.colors({i: (v, v, v) for i, v in levels.items()})
             self.connection.send(packets)
             self.sent_at = time.monotonic()
+            shown = bytes(levels.get(k.index, 0) * self.brightness // 5 for k in self.device.keyboard.keys)
+            os.pwrite(self.mirror, shown.hex().encode(), 0)  # in place, so a reader never finds half a file
         self.last = levels
         return new
 
@@ -93,6 +98,8 @@ class Session:
                     raise
             finally:
                 os.close(self.connection.fd)
+                os.close(self.mirror)
+                MIRROR.unlink(missing_ok=True)
                 STATE.unlink(missing_ok=True)
         return self.stopped
 

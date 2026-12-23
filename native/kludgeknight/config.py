@@ -24,6 +24,13 @@ def data_dir():
     raise FileNotFoundError("The keyboard files (public/rk) are missing")
 
 
+# Labels that fit on a drawn key
+SHORT = {"Delete": "Del", "Page Up": "PgUp", "Page Down": "PgDn", "Down": "↓", "Up": "↑", "Left": "←", "Right": "→",
+         "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Left Win": "Win",
+         "Right Win": "Win", "Left Shift": "Shift", "Right Shift": "Shift", "Insert": "Ins", "Print Screen": "PrtSc",
+         "Scroll Lock": "ScrLk", "Num Lock": "NumLk", "Volume Up": "Vol +", "Volume Down": "Vol −"}
+
+
 @dataclass
 class Key:
     index: int      # position in the keyboard's buffers

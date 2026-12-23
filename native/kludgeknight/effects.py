@@ -140,6 +140,13 @@ def save(keyboard, **changes):
     store.save(keyboard.pid, glow=new)
 
 
+def paint_next(keyboard, index):
+    """The next of four levels for a key: off, dim, half, full."""
+    paint = dict(store.load(keyboard.pid)["glow"]["paint"])
+    paint[index] = {0: 85, 85: 170, 170: 255}.get(paint.get(index, 0), 0)
+    save(keyboard, paint=paint)
+
+
 def current():
     """Name of the running effect, or None."""
     now = live.running()
