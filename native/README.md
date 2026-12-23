@@ -1,55 +1,73 @@
-# Kludge Knight for the desktop
+# Kludge Knight for Linux: the manual
 
-Keys, lighting and videos on Royal Kludge keyboards, as a normal Linux app: no browser, no website. It uses the same keyboard files and protocol as the web app in this repository.
+[← What it is and how to install it](../README.md)
 
-- **Keys:** click a key on the drawn keyboard and choose what it sends.
-- **Lighting:** effects, brightness, speed, colour (RGB models) and the sleep timer.
-- **Custom:** effects drawn by the computer (Aurora, Tide, Heartbeat, Rain, Fireflies, Candlelight, Comet), a pattern you paint key by key, and a message that a light spells letter by letter, like a spirit board. Single-colour models only. They run while the computer does and stop at log-out.
-- **Video:** plays a video on the keys, with sound. Keys show shades of grey; silhouettes such as Bad Apple work best.
-- **Looks:** four themes with sparkles, and keys that light up on screen as you press them. **Calm** stops all movement. The drawn lighting effects only resemble the keyboard's own.
-- **Command line:** `kludgeknight list`, `kludgeknight light --effect 3 --brightness 2`, `kludgeknight glow rain --speed 2`, `kludgeknight glow message --text "boo"`, `kludgeknight video clip.mp4`.
-- **Phone:** the lighting, custom effects, and videos in `~/Videos/Keyboard`, from [Longarm](https://github.com/Eagle10021/Longarm).
+## The window
+
+| Page | What it's for |
+| --- | --- |
+| **Keys** | Click a key and choose what it sends. |
+| **Lighting** | The keyboard's own effects: brightness, speed, sleep timer, and colour on RGB models. |
+| **Custom** | Effects drawn by the computer, a pattern you paint key by key, and messages. Single-colour models only. |
+| **Video** | Plays a video on the keys in shades of grey, with sound. |
+
+Custom effects keep going when the window is closed, and stop when you log out. Click a running effect again to go back to the keyboard's own lighting.
+
+There are four colour themes. **Calm** stops all movement in the window. The Lighting page only imitates the keyboard's effects, so they'll look a little different on the real keys.
 
 ![A message being spelled on the keys](docs/message.webp)
 
-| Keys | Custom effects |
-| --- | --- |
-| ![Choosing what a key sends](docs/keys.webp) | ![The Aurora effect](docs/custom.webp) |
-
-## Install
-
-Needs Linux, Python 3.10 or newer, PyQt6 with QtQuick, and `ffmpeg` for videos. On Arch: `sudo pacman -S python-pyqt6 qt6-declarative ffmpeg`.
+## Command line
 
 ```bash
-./install.sh            # again to update; --remove to uninstall
+kludgeknight list                                # the keyboard and its effects
+kludgeknight light --effect 3 --brightness 2     # a built-in effect
+kludgeknight glow rain --speed 2                 # a custom effect
+kludgeknight glow message --text "boo"           # spell something
+kludgeknight glow --stop
+kludgeknight video clip.mp4 --loop
+kludgeknight video --stop
 ```
 
-It asks for your password once, for a udev rule that lets the logged-in user reach the keyboard's settings interface. On many models that interface also carries key presses when many keys are held at once, so programs you run could read those.
+Add `--help` to any of them for the rest.
 
 ## Good to know
 
-- **USB cable only.** The settings can't be reached over Bluetooth.
-- **The keyboard can't be asked what it has.** The app shows what it last sent itself. The first key change replaces the whole keymap, including keys changed with other software; the app asks before that.
-- **Animations don't wear a single-colour keyboard.** Videos and custom effects use a live message that the RK68's firmware keeps in memory only, with a brightness of its own for every key. The message for lasting patterns is different: the same firmware writes each one to flash memory. RGB models still get videos that way, because live frames are untested there, so the app asks first.
-- **If the lights stay dark:** press a key. After the time under *Lights off*, the keyboard sleeps until a key is pressed, and no light message from the computer wakes it. Choose *Never* to control the lights from a phone (on an RK68 that still means about 18 hours without a key press). Custom effects and videos hold the timer off while they run.
-- **Filming the keys:** use `--brightness 1` and a fixed camera exposure of about 1/50 s. Much shorter exposures miss whole rows.
-- **Tested on one keyboard**, an RK68 (`258a:008b`): lighting, custom effects and videos. Changing keys is checked against the web app's bytes, but not yet on a keyboard. Colours per key on RGB models are untested.
+**Use the USB cable.** Settings can't be changed over Bluetooth.
 
-## Your own picture
+**The app can't see what's already on the keyboard.** Royal Kludge keyboards don't report their settings, so the app shows what it last sent. Your first key change replaces the whole keymap, including anything set with other software. The app asks before it does that.
 
-`~/.config/kludgeknight/theme.json` can add a picture behind the window. `artFocus` says where its subject is, from 0 (left) to 1 (right). `sprites` are strips of square animation frames that drift by. Colours from `themes.json` can be changed here too.
+**If the lights stay dark, press a key.** After the time under *Lights off*, the keyboard sleeps until a key is pressed, and the computer can't wake it. To control the lights from a phone, choose *Never* (on an RK68, that's really about 18 hours). Custom effects and videos keep the lights awake while they run.
+
+**Effects and videos don't wear out a single-colour keyboard.** They use a live mode that the RK68 keeps in memory only. The other way of setting per-key light writes to the keyboard's flash memory every time. RGB models still get videos that way because live mode is untested on them, so the app asks first.
+
+**The permission reaches a bit further than lighting.** The installer adds a udev rule that lets the logged-in user reach the keyboard's settings interface. On many models, that interface also carries key presses when many keys are held at once, so programs you run could read those.
+
+**Filming the keys?** Use `--brightness 1` and a fixed exposure of about 1/50 s. Much shorter exposures miss whole rows.
+
+## Your own background
+
+Put a picture behind the window with `~/.config/kludgeknight/theme.json`:
 
 ```json
 {"theme": "tide", "art": "~/Pictures/picture.jpg", "artFocus": 0.7, "sprites": []}
 ```
 
-## Longarm
+`artFocus` is where the subject sits, from 0 (left) to 1 (right). `sprites` are strips of square animation frames that drift by. The colours in `themes.json` can be changed here too.
 
-Add this to `~/.config/longarm/agent.json` and restart the agent. On RGB models, videos appear once one has been allowed in the window.
+## Phone control
+
+[Longarm](https://github.com/Eagle10021/Longarm) can change the lighting, start custom effects, spell messages and play the videos in `~/Videos/Keyboard`. Add this to `~/.config/longarm/agent.json`, then restart the agent:
 
 ```json
 {"keyboard_command": ["~/.local/bin/kludgeknight", "remote"]}
 ```
+
+On RGB models, videos appear there once you've allowed one in the window.
+
+## Update or remove
+
+Run `./install.sh` again to update, with the window closed. `./install.sh --remove` uninstalls everything except your settings in `~/.config/kludgeknight`.
 
 ## Tests
 
@@ -57,7 +75,3 @@ Add this to `~/.config/longarm/agent.json` and restart the agent. On RGB models,
 python3 tests/test_protocol.py   # compares the packets with the web app's code; needs Node 22.6 or newer
 python3 tests/test_video.py
 ```
-
-## Credits
-
-Protocol and keyboard files from [Kludge Knight](https://github.com/vinc3m1/kludgeknight) by Vince Mi and [Rangoli](https://github.com/rnayabed/rangoli) by Debayan Sutradhar. GPL-3.0, like the rest of this repository. The desktop app was made with an LLM.
